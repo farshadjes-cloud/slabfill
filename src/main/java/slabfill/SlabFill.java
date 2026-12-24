@@ -211,7 +211,7 @@ public class SlabFill implements ClientModInitializer {
                                   pos.getZ() + 0.5 + dir.getStepZ() * 0.5);
             BlockHitResult hit = new BlockHitResult(point, face, support, false);
             if (mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit).consumesAction()) {
-                mc.player.swing(InteractionHand.MAIN_HAND);
+               
                 return true;
             }
         }
