@@ -27,7 +27,7 @@ public class SlabFill implements ClientModInitializer {
     private static final int DELAY_TICKS = 4;
 
     private KeyMapping cornerKey, runKey, halfKey;
-    private BlockPos first, second;
+    private BlockPos first, second, goal;
     private boolean running, top;
     private Item slab;
     private int cooldown, ticks, idle;
@@ -101,27 +101,33 @@ public class SlabFill implements ClientModInitializer {
         }
     }
 
-    /** Walks in a straight line toward the nearest gap, or backs off if standing too close. */
+    /** Walks to one gap at a time, and only turns when the gap is clearly to one side. */
     private void walk(Minecraft mc) {
         Vec3 me = mc.player.position();
-        BlockPos target = null;
-        double best = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(first, second)) {
-            if (!mc.level.getBlockState(pos).canBeReplaced()) continue;
-            double d = Math.hypot(pos.getX() + 0.5 - me.x, pos.getZ() + 0.5 - me.z);
-            if (d < best) {
-                best = d;
-                target = pos.immutable();
+        if (goal == null || !mc.level.getBlockState(goal).canBeReplaced()) {
+            goal = null;
+            double best = Double.MAX_VALUE;
+            for (BlockPos pos : BlockPos.betweenClosed(first, second)) {
+                if (!mc.level.getBlockState(pos).canBeReplaced()) continue;
+                // Ignore gaps too far above or below to reach from this floor.
+                if (pos.getY() - me.y > 3 || me.y - pos.getY() > 2) continue;
+                double d = Vec3.atCenterOf(pos).distanceTo(me);
+                if (d < best) {
+                    best = d;
+                    goal = pos.immutable();
+                }
             }
         }
         release(mc);
-        if (target == null) return;
-        mc.player.setYRot((float) Math.toDegrees(Math.atan2(
-                me.x - (target.getX() + 0.5), target.getZ() + 0.5 - me.z)));
+        if (goal == null) return;
+        double dx = goal.getX() + 0.5 - me.x;
+        double dz = goal.getZ() + 0.5 - me.z;
+        double flat = Math.hypot(dx, dz);
         walking = true;
         mc.options.keyShift.setDown(true);
-        if (best > 3.0) mc.options.keyUp.setDown(true);
-        else if (best < 1.3) mc.options.keyDown.setDown(true);
+        if (flat > 1.0) mc.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
+        if (flat > 3.0) mc.options.keyUp.setDown(true);
+        else if (flat < 1.3) mc.options.keyDown.setDown(true);
     }
 
     private void release(Minecraft mc) {
@@ -170,6 +176,7 @@ public class SlabFill implements ClientModInitializer {
         slab = held.getItem();
         running = true;
         idle = 0;
+        goal = null;
         say(mc, "Filling. Press H to stop");
     }
 
@@ -211,7 +218,6 @@ public class SlabFill implements ClientModInitializer {
                                   pos.getZ() + 0.5 + dir.getStepZ() * 0.5);
             BlockHitResult hit = new BlockHitResult(point, face, support, false);
             if (mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit).consumesAction()) {
-               
                 return true;
             }
         }
